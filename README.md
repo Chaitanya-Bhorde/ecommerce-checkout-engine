@@ -1,4 +1,6 @@
-# E-Commerce Checkout Engine
+# NovaCart — E-Commerce Checkout Engine
+
+A full-stack, portfolio-ready e-commerce platform with a premium React/Tailwind storefront, a secure checkout flow (Razorpay + COD), and a complete admin dashboard.
 
 [![CI](https://github.com/Chaitanya-Bhorde/ecommerce-checkout-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Chaitanya-Bhorde/ecommerce-checkout-engine/actions/workflows/ci.yml)
 
@@ -23,6 +25,15 @@ A full-stack e-commerce application with complete checkout flow, payment integra
 - **Customer Management** - View customer stats and order history
 - **Financial Ledger** - Track all transactions with filters
 
+### Premium Storefront (NovaCart)
+- **Polished UI/UX** - Custom design system, glass/neumorphic touches, micro-interactions, and skeleton loading states
+- **Product Discovery** - Hero carousel, category browsing, featured products, search/filter/sort, and product detail galleries
+- **Cart & Wishlist** - Slide-out cart drawer, persistent wishlist, stock-aware add-to-cart, and a dedicated cart/checkout flow
+- **Auth & Account** - Login/register, password reset (forgot/reset), profile, and change-password views
+- **Support** - In-app chat page and a floating chat assistant widget, plus privacy/terms pages
+- **Admin Panel** - Dashboard, order/product/category/customer management, financial ledger, and support tickets
+- **Motion & Feedback** - Page transitions, hover/expand animations, toast notifications, and responsive layouts
+
 ### Technical Features
 - **MongoDB Transactions** - Atomic operations for order creation
 - **Idempotency Keys** - Prevent duplicate orders
@@ -40,9 +51,12 @@ A full-stack e-commerce application with complete checkout flow, payment integra
 - Jest Testing
 
 ### Frontend
-- React 18 + Vite
+- React 18 + TypeScript + Vite
 - React Router v6
-- Context API for state management
+- Tailwind CSS v4 + Framer Motion
+- Lucide React icons
+- Context API for auth/notification state
+- Axios with interceptors (idempotency, auth token)
 - CSS3 with modern features
 
 ## 📦 Installation
@@ -122,13 +136,16 @@ creation/verification/webhooks, idempotency and ledger consistency.
 
 ```
 ecommerce-checkout-engine/
-├── client/                 # React frontend
+├── client/                 # React + TypeScript frontend
 │   ├── src/
-│   │   ├── components/    # Reusable components
-│   │   ├── contexts/      # React contexts (Auth)
-│   │   ├── pages/         # Page components
-│   │   ├── services/      # API services
-│   │   └── App.jsx        # Main app component
+│   │   ├── components/    # Reusable components (Navbar, Footer, CartDrawer, ProductCard, ChatWidget, ui primitives, ChatWidget)
+│   │   ├── contexts/      # React contexts (Auth, Notification)
+│   │   ├── pages/         # Page components (Home, Products, ProductDetail, Cart, Checkout, Orders, Wishlist, Login, Register, Profile, Chat, Admin pages)
+│   │   ├── services/      # API services (api client)
+│   │   ├── types/         # Shared TypeScript types
+│   │   ├── lib/           # Utilities (formatters, etc.)
+│   │   ├── App.tsx        # Main app component (routes + page transitions)
+│   │   └── main.tsx       # Entry point
 │   └── package.json
 ├── src/                   # Express backend
 │   ├── controllers/       # Route controllers

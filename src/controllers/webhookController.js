@@ -3,6 +3,154 @@ const Order = require('../models/Order');
 const Ledger = require('../models/Ledger');
 const { verifyWebhookSignature } = require('../config/razorpay');
 
+// ── Bounded retry configuration for background webhook processing ──
+// Max 3 attempts: initial + 2 retries.
+// Initial delay 1s, exponential backoff: 1s → 2s → 4s between attempts.
+// Only transient errors are retried; permanent errors are logged for review.
+const WEBHOOK_MAX_ATTEMPTS = 3;
+const WEBHOOK_BASE_DELAY_MS = 1000;
+
+const delay = (ms) =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+
+const isTransientError = (error) => {
+  const message = String(error?.message ?? '').toLowerCase();
+  return (
+    message.includes('connection') ||
+    message.includes('timeout') ||
+    message.includes('locktimeout') ||
+    message.includes('econnrefused') ||
+    message.includes('enotfound') ||
+    error?.name === 'MongoServerSelectionError' ||
+    error?.name === 'MongoTimeoutError'
+  );
+};
+
+/**
+ * Runs the background webhook business logic with bounded retries.
+ * Retries only on transient errors. On exhaustion, logs for manual review.
+ * Idempotency is preserved by the database-level guards inside each case branch.
+ */
+const processWebhookWithRetry = async (event, eventPayload) => {
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= WEBHOOK_MAX_ATTEMPTS; attempt++) {
+    try {
+      const session = await mongoose.startSession();
+
+      try {
+        await session.withTransaction(async () => {
+          switch (event) {
+            case 'payment.captured': {
+              const payment = eventPayload.payment.entity;
+              const razorpayOrderId = payment.order_id;
+              const razorpayPaymentId = payment.id;
+
+              const order = await Order.findOneAndUpdate(
+                {
+                  'payment.razorpayOrderId': razorpayOrderId,
+                  status: { $ne: 'confirmed' },
+                },
+                {
+                  $set: {
+                    'payment.razorpayPaymentId': razorpayPaymentId,
+                    'payment.paidAt': new Date(),
+                    status: 'confirmed',
+                  },
+                  $push: {
+                    statusHistory: {
+                      status: 'confirmed',
+                      changedAt: new Date(),
+                      note: 'Payment captured securely via Razorpay Webhook',
+                    },
+                  },
+                },
+                { new: true, session }
+              );
+
+              if (!order) {
+                console.warn(
+                  `payment.captured for unknown or already-confirmed order (razorpayOrderId: ${razorpayOrderId}) — skipping`
+                );
+                return;
+              }
+
+              await Ledger.findOneAndUpdate(
+                { razorpayOrderId, type: 'payment' },
+                {
+                  order: order._id,
+                  user: order.user,
+                  type: 'payment',
+                  amount: order.total,
+                  currency: 'INR',
+                  paymentMethod: 'razorpay',
+                  razorpayPaymentId,
+                  status: 'completed',
+                  description: 'Payment captured via Razorpay webhook',
+                },
+                { session, upsert: true, new: true, setDefaultsOnInsert: true }
+              );
+
+              break;
+            }
+
+            case 'payment.failed': {
+              const failedPayment = eventPayload.payment.entity;
+              const failedOrderId = failedPayment.order_id;
+
+              const failedLedger = await Ledger.findOneAndUpdate(
+                { razorpayOrderId: failedOrderId, type: 'payment' },
+                {
+                  status: 'failed',
+                  description: `Payment failed: ${failedPayment.error_description || 'Unknown error'}`,
+                }
+              );
+
+              if (!failedLedger) {
+                console.warn(
+                  `payment.failed received for razorpayOrderId ${failedOrderId} with no ledger entry — nothing to reconcile`
+                );
+              }
+
+              break;
+            }
+
+            default:
+              break;
+          }
+        });
+      } finally {
+        await session.endSession();
+      }
+
+      return;
+    } catch (error) {
+      lastError = error;
+
+      if (attempt === WEBHOOK_MAX_ATTEMPTS) {
+        break;
+      }
+
+      if (!isTransientError(error)) {
+        break;
+      }
+
+      const backoffMs = WEBHOOK_BASE_DELAY_MS * Math.pow(2, attempt - 1);
+      console.warn(
+        `Webhook processing attempt ${attempt}/${WEBHOOK_MAX_ATTEMPTS} failed: ${error.message}. Retrying in ${backoffMs}ms...`
+      );
+      await delay(backoffMs);
+    }
+  }
+
+  console.error(
+    `CRITICAL: Webhook processing exhausted all ${WEBHOOK_MAX_ATTEMPTS} attempts for event "${event}". Last error: ${lastError?.message ?? String(lastError)}`
+  );
+};
+
 const handleRazorpayWebhook = async (req, res) => {
   try {
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
@@ -41,104 +189,10 @@ const handleRazorpayWebhook = async (req, res) => {
     res.status(200).json({ status: 'received' });
 
     // RULE 2: Process heavy business logic asynchronously in background
-    // Uses setImmediate — not setTimeout. Guarantees execution after I/O callbacks
+    // Uses setImmediate — not setTimeout. Guarantees execution after I/O callbacks.
+    // Bounded retry: transient failures are retried; exhausted attempts are logged.
     setImmediate(async () => {
-      const session = await mongoose.startSession();
-
-      try {
-        switch (event) {
-          case 'payment.captured': {
-            const payment = eventPayload.payment.entity;
-            const razorpayOrderId = payment.order_id;
-            const razorpayPaymentId = payment.id;
-
-            // RULE 3: ACID Transaction — Order + Ledger both succeed or both fail
-            // Prevents unreconciled financial state (Bug #2 fix)
-            await session.withTransaction(async () => {
-              // ATOMIC idempotency: findOneAndUpdate with status check
-              // If already confirmed, returns null — no duplicate processing
-              const order = await Order.findOneAndUpdate(
-                {
-                  'payment.razorpayOrderId': razorpayOrderId,
-                  status: { $ne: 'confirmed' },
-                },
-                {
-                  $set: {
-                    'payment.razorpayPaymentId': razorpayPaymentId,
-                    'payment.paidAt': new Date(),
-                    status: 'confirmed',
-                  },
-                  $push: {
-                    statusHistory: {
-                      status: 'confirmed',
-                      changedAt: new Date(),
-                      note: 'Payment captured securely via Razorpay Webhook',
-                    },
-                  },
-                },
-                { new: true, session }
-              );
-
-              if (!order) {
-                console.warn(
-                  `payment.captured for unknown or already-confirmed order (razorpayOrderId: ${razorpayOrderId}) — skipping`
-                );
-                return; // Already processed or unknown — idempotent
-              }
-
-              // Reconcile the ledger inside the same transaction. Upsert keeps
-              // this webhook self-sufficient even if /payments/verify never ran.
-              await Ledger.findOneAndUpdate(
-                { razorpayOrderId, type: 'payment' },
-                {
-                  order: order._id,
-                  user: order.user,
-                  type: 'payment',
-                  amount: order.total,
-                  currency: 'INR',
-                  paymentMethod: 'razorpay',
-                  razorpayPaymentId,
-                  status: 'completed',
-                  description: 'Payment captured via Razorpay webhook',
-                },
-                { session, upsert: true, new: true, setDefaultsOnInsert: true }
-              );
-            });
-
-            break;
-          }
-
-          case 'payment.failed': {
-            const failedPayment = eventPayload.payment.entity;
-            const failedOrderId = failedPayment.order_id;
-
-            // Only mark an EXISTING ledger entry as failed — never create a
-            // ghost record for a payment we have no ledger entry for.
-            const failedLedger = await Ledger.findOneAndUpdate(
-              { razorpayOrderId: failedOrderId, type: 'payment' },
-              {
-                status: 'failed',
-                description: `Payment failed: ${failedPayment.error_description || 'Unknown error'}`,
-              }
-            );
-
-            if (!failedLedger) {
-              console.warn(
-                `payment.failed received for razorpayOrderId ${failedOrderId} with no ledger entry — nothing to reconcile`
-              );
-            }
-
-            break;
-          }
-
-          default:
-            break;
-        }
-      } catch (bgError) {
-        console.error('CRITICAL: Background webhook processing error:', bgError.message);
-      } finally {
-        await session.endSession();
-      }
+      await processWebhookWithRetry(event, eventPayload);
     });
   } catch (error) {
     console.error('Webhook structural error:', error.message);
