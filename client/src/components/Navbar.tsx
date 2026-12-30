@@ -1,247 +1,223 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '@/contexts/AuthContext'
+import { api } from '@/services/api'
 import { useToast } from '@/components/ui/Toast'
 import {
   Menu,
   X,
-  ShoppingCart,
   Search,
-  User,
-  Heart,
-  Sun,
-  Moon,
+  ShoppingCart,
+  ChevronDown,
 } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
-
-const mobileMenuVariants = {
-  hidden: { opacity: 0, y: -20 },
-  visible: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -20 },
-}
-
-const navLinkVariants = {
-  hidden: { y: 10, opacity: 0 },
-  visible: (i: number) => ({
-    y: 0,
-    opacity: 1,
-  }),
-}
 
 const NAV_LINKS = [
-  { name: 'Home', to: '/' },
-  { name: 'Shop', to: '/products' },
-  { name: 'Categories', to: '/categories' },
-  { name: 'About', to: '/about' },
+  { name: 'Shop', href: '/products' },
+  { name: 'Categories', href: '/categories' },
+  { name: 'New Arrivals', href: '/products?sort=newest' },
+  { name: 'Best Sellers', href: '/products?sort=bestselling' },
 ]
 
 export default function Navbar() {
-  const { user } = useAuth()
+  const { user, logout, loading: authLoading } = useAuth()
   const { toast } = useToast()
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
-  const [cartCount, setCartCount] = useState(0)
-  const [theme, setTheme] = useState<'light' | 'dark'>('light')
-  const [userDropdownOpen, setUserDropdownOpen] = useState(false)
   const location = useLocation()
+  const [isOpen, setIsOpen] = useState(false)
+  const [isScrolled, setIsScrolled] = useState(false)
+  const [cartCount, setCartCount] = useState(0)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20)
-    window.addEventListener('scroll', handleScroll, { passive: true })
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > 10)
+    }
+    window.addEventListener('scroll', handleScroll)
+    handleScroll()
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  const fetchCartCount = useCallback(async () => {
-    if (!user) {
-      setCartCount(0)
-      return
-    }
-    try {
-      const res = await fetch('/api/cart', { credentials: 'include' })
-      if (res.ok) {
-        const data = await res.json()
-        setCartCount(data?.items?.length || 0)
-      }
-    } catch {
-      setCartCount(0)
-    }
-  }, [user])
-
   useEffect(() => {
+    const fetchCartCount = async () => {
+      if (!user) return
+      try {
+        const res = await api.get('/cart')
+        setCartCount((res.data.items || []).reduce((acc: number, item: any) => acc + item.quantity, 0))
+      } catch {
+        setCartCount(0)
+      }
+    }
     fetchCartCount()
-  }, [fetchCartCount, user])
+  }, [user])
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-      })
+      await logout()
     } catch {
-      // ignore
+      toast({ type: 'error', title: 'Logout failed', message: 'Please try again' })
     }
-    setMobileOpen(false)
-    setUserDropdownOpen(false)
-    toast({
-      type: 'success',
-      title: 'Logged out',
-      message: 'You have been logged out successfully',
-    })
   }
 
-  const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
-
-  const isActive = (to: string) => location.pathname === to || location.pathname.startsWith(to + '/')
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (searchQuery.trim()) {
+      setSearchOpen(false)
+      setIsOpen(false)
+      window.location.href = `/products?search=${encodeURIComponent(searchQuery)}`
+    }
+  }
 
   return (
     <>
       <nav
-        className={`fixed top-0 w-full z-50 transition-all duration-300 ${
-          scrolled
-            ? 'bg-white/[0.85] backdrop-blur-md border-b border-charcoal-100 shadow-sm'
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+          isScrolled
+            ? 'bg-white/80 backdrop-blur-md border-b border-charcoal-100 shadow-sm'
             : 'bg-transparent'
         }`}
       >
-        <div className="w-full border-b border-charcoal-100/50 bg-white/[0.6] backdrop-blur-lg">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between h-20">
-              <Link
-                to="/"
-                className="flex items-center gap-2"
-                onClick={() => setMobileOpen(false)}
-              >
-                <div className="w-8 h-8 bg-violet-600 rounded-lg flex items-center justify-center shadow-[0_0_15px_rgba(168,85,247,0.4)]">
-                  <span className="text-white font-bold text-lg">N</span>
-                </div>
-                <span className="font-display font-bold text-xl text-charcoal-900 tracking-tight">NovaCart</span>
-              </Link>
-
-              <div className="hidden md:flex items-center gap-1">
-                {NAV_LINKS.map((link) => (
-                  <Link
-                    key={link.name}
-                    to={link.to}
-                    className={`text-sm font-medium transition-colors px-3 py-2 rounded-lg ${
-                      isActive(link.to)
-                        ? 'bg-violet-50 text-violet-700'
-                        : 'text-charcoal-600 hover:text-violet-600 hover:bg-charcoal-100'
-                    }`}
-                  >
-                    {link.name}
-                  </Link>
-                ))}
-                <div className="relative">
-                  <Search className="w-4 h-4 text-charcoal-400 absolute left-3 top-3" />
-                  <input
-                    type="text"
-                    placeholder="Search products..."
-                    className="w-48 pl-10 pr-4 py-2 bg-charcoal-50 border border-charcoal-200 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 transition-all"
-                  />
-                </div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-20 lg:h-24">
+            {/* Logo */}
+            <Link
+              to="/"
+              className="flex items-center gap-3 group"
+            >
+              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-violet-600 to-charcoal-900 flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.4)] group-hover:scale-110 transition-transform duration-300">
+                <span className="text-white font-bold text-lg">N</span>
               </div>
+              <span className="font-display font-bold text-xl text-charcoal-900 tracking-tight group-hover:text-violet-600 transition-colors">
+                NovaCart
+              </span>
+            </Link>
 
-              <div className="hidden md:flex items-center gap-3">
-                <button
-                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                  className="relative p-2 text-charcoal-600 hover:text-charcoal-900 transition-colors group"
-                >
-                  <Heart className="w-5 h-5" />
-                  <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full group-hover:bg-violet-600"></span>
-                </button>
+            {/* Desktop Navigation */}
+            <div className="hidden lg:flex items-center gap-8">
+              {NAV_LINKS.map((link) => (
                 <Link
-                  to="/cart"
-                  className="relative p-2 text-charcoal-600 hover:text-charcoal-900 transition-colors group"
+                  key={link.name}
+                  to={link.href}
+                  className={`text-sm font-medium transition-colors ${
+                    location.pathname === link.href
+                      ? 'text-violet-600'
+                      : 'text-charcoal-600 hover:text-violet-600'
+                  }`}
                 >
-                  <ShoppingCart className="w-5 h-5" />
-                  {cartCount > 0 && (
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-violet-600 rounded-full text-[10px] text-white font-bold">
-                      {cartCount}
-                    </span>
-                  )}
+                  {link.name}
                 </Link>
-                {user ? (
-                  <button
-                    onClick={handleLogout}
-                    className="text-xs font-medium text-charcoal-600 hover:text-violet-600 hover:bg-charcoal-100 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    Sign out
-                  </button>
-                ) : (
-                  <Link
-                    to="/login"
-                    className="text-xs font-medium text-charcoal-600 hover:text-violet-600 hover:bg-charcoal-100 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap"
-                  >
+              ))}
+              <button
+                onClick={() => setSearchOpen(true)}
+                className="text-charcoal-400 hover:text-charcoal-900 transition-colors p-2 rounded-lg hover:bg-charcoal-100"
+                aria-label="Search"
+              >
+                <Search className="w-5 h-5" />
+              </button>
+              <Link
+                to="/cart"
+                className="relative group text-charcoal-600 hover:text-violet-600 transition-colors p-2 rounded-lg hover:bg-charcoal-100"
+              >
+                <ShoppingCart className="w-5 h-5" />
+                {cartCount > 0 && (
+                  <span className="absolute top-1 right-1 w-5 h-5 rounded-full bg-violet-600 text-white text-xs flex items-center justify-center group-hover:scale-110 transition-transform">
+                    {cartCount > 9 ? '9+' : cartCount}
+                  </span>
+                )}
+              </Link>
+              {user ? (
+                <button
+                  onClick={handleLogout}
+                  className="text-charcoal-600 hover:text-violet-600 transition-colors px-4 py-2 rounded-lg text-sm font-medium hover:bg-charcoal-100"
+                >
+                  Sign out
+                </button>
+              ) : (
+                <>
+                  <Link to="/login" className="text-sm font-medium text-charcoal-600 hover:text-violet-600 transition-colors">
                     Sign in
                   </Link>
-                )}
-                <button
-                  onClick={toggleTheme}
-                  className="p-2 text-charcoal-600 hover:text-charcoal-900 transition-colors"
-                  title="Toggle theme"
-                >
-                  {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
-                </button>
-              </div>
+                  <Link
+                    to="/register"
+                    className="bg-charcoal-900 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-violet-600 hover:shadow-[0_0_20px_rgba(168,85,247,0.35)] transition-all"
+                  >
+                    Join
+                  </Link>
+                </>
+              )}
+            </div>
 
+            {/* Mobile Menu Toggle */}
+            <div className="lg:hidden">
               <button
-                className="md:hidden p-2 text-charcoal-600 hover:text-charcoal-900 transition-colors"
-                onClick={() => setMobileOpen(!mobileOpen)}
+                onClick={() => setIsOpen(!isOpen)}
+                className="text-charcoal-600 hover:text-charcoal-900 p-2 rounded-lg hover:bg-charcoal-100"
+                aria-label="Toggle menu"
               >
-                {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
             </div>
           </div>
         </div>
 
+        {/* Mobile Menu */}
         <AnimatePresence>
-          {mobileOpen && (
+          {isOpen && (
             <motion.div
-              initial={mobileMenuVariants.hidden}
-              animate={mobileMenuVariants.visible}
-              exit={mobileMenuVariants.exit}
-              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              className="md:hidden border-t border-charcoal-100/50 bg-white/[0.9] backdrop-blur-xl"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="lg:hidden bg-white border-b border-charcoal-100"
             >
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-                <div className="space-y-2">
-                  {NAV_LINKS.map((link, i) => (
-                    <motion.div
-                      key={link.name}
-                      initial={navLinkVariants.hidden}
-                      animate={navLinkVariants.visible(i)}
-                      transition={{ delay: i * 0.04, type: 'spring', stiffness: 300, damping: 25 }}
-                      className="block"
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
+                {NAV_LINKS.map((link) => (
+                  <Link
+                    key={link.name}
+                    to={link.href}
+                    onClick={() => setIsOpen(false)}
+                    className="block px-4 py-3 text-base font-medium text-charcoal-700 hover:bg-charcoal-50 hover:text-violet-600 rounded-xl transition-colors"
+                  >
+                    {link.name}
+                  </Link>
+                ))}
+                <div className="px-4 py-3 border border-charcoal-200 rounded-xl">
+                  <form onSubmit={handleSearch} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Search products..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="flex-1 px-4 py-2 text-charcoal-900 placeholder:text-charcoal-400 border border-charcoal-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                    />
+                    <button type="submit" className="bg-charcoal-900 text-white px-4 py-2 rounded-lg hover:bg-violet-600 transition-colors">
+                      <Search className="w-4 h-4" />
+                    </button>
+                  </form>
+                </div>
+                <div className="px-4 py-3 border-t border-charcoal-200">
+                  {user ? (
+                    <button
+                      onClick={handleLogout}
+                      className="w-full text-left px-4 py-3 text-base font-medium text-charcoal-700 hover:bg-charcoal-50 rounded-xl transition-colors"
                     >
+                      Sign out
+                    </button>
+                  ) : (
+                    <>
                       <Link
-                        to={link.to}
-                        onClick={() => setMobileOpen(false)}
-                        className="block text-sm font-medium text-charcoal-600 hover:text-violet-600 px-3 py-2.5 rounded-lg hover:bg-charcoal-50 transition-colors"
+                        to="/login"
+                        className="block px-4 py-3 text-base font-medium text-charcoal-700 hover:bg-charcoal-50 rounded-xl transition-colors"
                       >
-                        {link.name}
+                        Sign in
                       </Link>
-                    </motion.div>
-                  ))}
-                  <div className="pt-4 border-t border-charcoal-100/50">
-                    <div className="relative mb-4">
-                      <Search className="w-4 h-4 text-charcoal-400 absolute left-3 top-3" />
-                      <input
-                        type="text"
-                        placeholder="Search products..."
-                        className="w-full pl-10 pr-4 py-2 bg-charcoal-50 border border-charcoal-200 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 transition-all"
-                      />
-                    </div>
-                    <div className="flex gap-3">
-                      <button
-                        onClick={handleLogout}
-                        className="text-sm font-medium text-charcoal-600 hover:text-violet-600 hover:bg-charcoal-100 px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
+                      <Link
+                        to="/register"
+                        className="block px-4 py-3 text-base font-medium text-charcoal-900 bg-charcoal-900 text-white text-center rounded-xl hover:bg-violet-600 transition-all"
                       >
-                        Sign out
-                      </button>
-                      <button onClick={toggleTheme} className="p-2 text-charcoal-600 hover:text-charcoal-900 transition-colors">
-                        {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
-                      </button>
-                    </div>
-                  </div>
+                        Join
+                      </Link>
+                    </>
+                  )}
                 </div>
               </div>
             </motion.div>
@@ -249,41 +225,49 @@ export default function Navbar() {
         </AnimatePresence>
       </nav>
 
-      <AnimatePresence>
-        {userDropdownOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="fixed hidden md:block top-20 right-4 w-48 mt-2 bg-white rounded-xl border border-charcoal-100 shadow-premium z-50"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="py-2">
-              <Link
-                to="/profile"
-                className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-charcoal-700 hover:bg-charcoal-50 hover:text-violet-600 transition-colors border-b border-charcoal-50 last:border-0"
-              >
-                <User className="w-4 h-4 text-charcoal-400" />
-                My Account
-              </Link>
-              <Link
-                to="/orders"
-                className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-charcoal-700 hover:bg-charcoal-50 hover:text-violet-600 transition-colors border-b border-charcoal-50 last:border-0"
-              >
-                <ShoppingCart className="w-4 h-4 text-charcoal-400" />
-                My Orders
-              </Link>
+      {/* Search Overlay */}
+      {searchOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm"
+          onClick={() => setSearchOpen(false)}
+        />
+      )}
+      {searchOpen && (
+        <motion.div
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          className="fixed top-0 left-0 right-0 z-[61] bg-white border-b border-charcoal-100 p-4 sm:p-6"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <form onSubmit={handleSearch} className="flex gap-3">
+              <div className="flex-1 relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-charcoal-400" />
+                <input
+                  type="text"
+                  placeholder="Search products..."
+                  autoFocus
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-4 py-4 text-charcoal-900 placeholder:text-charcoal-400 text-lg border-b-2 border-charcoal-200 focus:border-violet-500 focus:outline-none transition-all"
+                />
+              </div>
               <button
-                onClick={handleLogout}
-                className="flex w-full items-center gap-3 px-4 py-3 text-sm font-medium text-charcoal-700 hover:bg-charcoal-50 hover:text-violet-600 transition-colors"
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                className="p-3 text-charcoal-400 hover:text-charcoal-900 transition-colors"
               >
-                <User className="w-4 h-4 text-charcoal-400" />
-                Sign out
+                <X className="w-5 h-5" />
               </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </form>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Auth loading spacer - prevents layout shift */}
+      {authLoading && (
+        <div className="h-20 lg:h-24" />
+      )}
     </>
   )
 }

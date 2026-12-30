@@ -1,35 +1,31 @@
 import { motion } from 'framer-motion'
-import { Truck } from 'lucide-react'
+import { Truck, Shield, Sparkles } from 'lucide-react'
 
 export default function AnnouncementBar() {
   return (
-    <motion.div
-      initial={{ y: -60 }}
-      animate={{ y: 0 }}
-      className="h-8 overflow-hidden bg-violet-600 border-b border-violet-500 flex items-center justify-center gap-2 text-white text-xs font-medium tracking-wide uppercase letter-spacing-wide px-4"
-    >
-      <motion.div
-        animate={{ x: [0, '100%'] }}
-        transition={{ repeat: Infinity, duration: 12, ease: 'linear' }}
-        className="flex items-center gap-4 whitespace-nowrap"
-      >
-        <span className="flex items-center gap-1">
-          <Truck className="w-3 h-3" />
-          Free shipping on all orders over ₹500
-        </span>
-        <span className="w-px h-4 bg-white/40 mx-2"></span>
-        <span className="flex items-center gap-1">
-          Secure checkout with Razorpay
-        </span>
-        <span className="w-px h-4 bg-white/40 mx-2"></span>
-        <span className="flex items-center gap-1">
-          Easy 30-day returns
-        </span>
-        <span className="w-px h-4 bg-white/40 mx-2"></span>
-        <span className="flex items-center gap-1">
-          24/7 customer support
-        </span>
-      </motion.div>
-    </motion.div>
+    <div className="bg-charcoal-900 text-white text-xs font-medium py-2.5 px-4 overflow-hidden border-b border-charcoal-800">
+      <div className="max-w-7xl mx-auto flex items-center justify-center">
+        <motion.div
+          animate={{ x: [0, -100, 0] }}
+          transition={{ repeat: Infinity, duration: 20, ease: 'linear' }}
+          className="flex items-center gap-8 whitespace-nowrap"
+        >
+          <span className="flex items-center gap-2 text-violet-300">
+            <Sparkles className="w-3.5 h-3.5" />
+            Spring Collection 2026 is Live
+          </span>
+          <span className="text-charcoal-600">•</span>
+          <span className="flex items-center gap-2">
+            <Truck className="w-3.5 h-3.5 text-violet-400" />
+            Free Shipping on orders over ₹500
+          </span>
+          <span className="text-charcoal-600">•</span>
+          <span className="flex items-center gap-2">
+            <Shield className="w-3.5 h-3.5 text-violet-400" />
+            Secure Razorpay Payments
+          </span>
+        </motion.div>
+      </div>
+    </div>
   )
 }

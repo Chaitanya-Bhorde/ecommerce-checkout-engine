@@ -9,7 +9,7 @@ let replSet = null;
 
 const startDb = async () => {
   if (!replSet) {
-    replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
+    replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   }
   const uri = replSet.getUri('checkout_test');
   if (mongoose.connection.readyState === 0) {

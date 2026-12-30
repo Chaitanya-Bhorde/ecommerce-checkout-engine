@@ -22,7 +22,6 @@ const createdUserIds = [];
 const setupDB = async () => {
   memServer = await MongoMemoryServer.create({
     replicaSet: true,
-    instance: { storageEngine: 'wiredTiger' },
   });
   process.env.MONGODB_URI = memServer.getUri('checkout_test');
   await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 60000 });

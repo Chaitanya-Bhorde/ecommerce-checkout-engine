@@ -1,6 +1,7 @@
-import { Routes, Route, useLocation } from 'react-router-dom'
+﻿import { Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { NotificationProvider } from '@/contexts/NotificationContext'
+import { ToastProvider } from '@/components/ui/Toast'
 import { AuthProvider } from '@/contexts/AuthContext'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
@@ -43,7 +44,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-charcoal-50 text-charcoal-900 flex flex-col">
-      <AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
         <NotificationProvider>
           <Navbar />
           <main className="flex-1">
@@ -90,6 +92,9 @@ export default function App() {
           <ChatWidget />
         </NotificationProvider>
       </AuthProvider>
+      </ToastProvider>
     </div>
   )
 }
+
+
