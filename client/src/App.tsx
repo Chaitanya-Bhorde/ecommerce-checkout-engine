@@ -1,6 +1,7 @@
 ﻿import { Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { NotificationProvider } from '@/contexts/NotificationContext'
+import { WishlistProvider } from '@/contexts/WishlistContext'
 import { ToastProvider } from '@/components/ui/Toast'
 import { AuthProvider } from '@/contexts/AuthContext'
 import Navbar from '@/components/Navbar'
@@ -46,8 +47,9 @@ export default function App() {
     <div className="min-h-screen bg-charcoal-50 text-charcoal-900 flex flex-col">
       <ToastProvider>
         <AuthProvider>
-        <NotificationProvider>
-          <Navbar />
+          <WishlistProvider>
+            <NotificationProvider>
+              <Navbar />
           <main className="flex-1">
             <AnimatePresence mode="wait">
               <motion.div
@@ -91,7 +93,8 @@ export default function App() {
           <Footer />
           <ChatWidget />
         </NotificationProvider>
-      </AuthProvider>
+          </WishlistProvider>
+        </AuthProvider>
       </ToastProvider>
     </div>
   )

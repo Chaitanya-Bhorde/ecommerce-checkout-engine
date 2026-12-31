@@ -8,6 +8,7 @@ import FeaturedProducts from '@/components/FeaturedProducts'
 import SpecialOfferBanner from '@/components/SpecialOfferBanner'
 import WhyChooseUs from '@/components/WhyChooseUs'
 import CustomerExperience from '@/components/CustomerExperience'
+import { ScrollReveal } from '@/components/ScrollReveal'
 import type { Category } from '@/types'
 
 export default function Home() {
@@ -28,17 +29,33 @@ export default function Home() {
   const displayCategories = categories.slice(0, 6)
 
   return (
-    <div className="bg-charcoal-50 min-h-screen flex flex-col">
+    <div className="bg-white min-h-screen flex flex-col">
       <AnnouncementBar />
       <Hero />
-      <TrustStrip />
-      <ShopByCategory categories={displayCategories} />
+
+      <ScrollReveal variant="slide-up" delay={0.05} once className="mb-24">
+        <TrustStrip />
+      </ScrollReveal>
+
+      <ScrollReveal variant="slide-up" delay={0.1} once className="mb-24">
+        <ShopByCategory categories={displayCategories} />
+      </ScrollReveal>
+
       <FeaturedProducts />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <SpecialOfferBanner />
-      </div>
-      <WhyChooseUs />
-      <CustomerExperience />
+
+      <ScrollReveal variant="slide-up" delay={0.15} once className="my-24">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <SpecialOfferBanner />
+        </div>
+      </ScrollReveal>
+
+      <ScrollReveal variant="slide-up" delay={0.2} once className="mb-24">
+        <WhyChooseUs />
+      </ScrollReveal>
+
+      <ScrollReveal variant="slide-up" delay={0.25} once>
+        <CustomerExperience />
+      </ScrollReveal>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '@/contexts/AuthContext'
+import { useWishlist } from '@/contexts/WishlistContext'
 import { api } from '@/services/api'
 import { useToast } from '@/components/ui/Toast'
 import {
@@ -10,17 +11,20 @@ import {
   Search,
   ShoppingCart,
   ChevronDown,
+  Heart,
 } from 'lucide-react'
 
 const NAV_LINKS = [
   { name: 'Shop', href: '/products' },
   { name: 'Categories', href: '/categories' },
   { name: 'New Arrivals', href: '/products?sort=newest' },
+  { name: 'Deals', href: '/products?sort=price_asc' },
   { name: 'Best Sellers', href: '/products?sort=bestselling' },
 ]
 
 export default function Navbar() {
   const { user, logout, loading: authLoading } = useAuth()
+  const { wishlistCount, toggleWishlist, isInWishlist } = useWishlist()
   const { toast } = useToast()
   const location = useLocation()
   const [isOpen, setIsOpen] = useState(false)
@@ -68,12 +72,33 @@ export default function Navbar() {
     }
   }
 
+  const authLinks = user ? (
+    <button
+      onClick={handleLogout}
+      className="text-charcoal-600 hover:text-violet-600 transition-colors px-4 py-2 rounded-lg text-sm font-medium hover:bg-charcoal-100"
+    >
+      Sign out
+    </button>
+  ) : (
+    <>
+      <Link to="/login" className="text-sm font-medium text-charcoal-600 hover:text-violet-600 transition-colors">
+        Sign in
+      </Link>
+      <Link
+        to="/register"
+        className="bg-charcoal-900 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-violet-600 hover:shadow-[0_0_20px_rgba(168,85,247,0.35)] transition-all"
+      >
+        Join
+      </Link>
+    </>
+  )
+
   return (
     <>
       <nav
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
           isScrolled
-            ? 'bg-white/80 backdrop-blur-md border-b border-charcoal-100 shadow-sm'
+            ? 'bg-white/85 backdrop-blur-md border-b border-charcoal-100 shadow-sm'
             : 'bg-transparent'
         }`}
       >
@@ -84,10 +109,10 @@ export default function Navbar() {
               to="/"
               className="flex items-center gap-3 group"
             >
-              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-violet-600 to-charcoal-900 flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.4)] group-hover:scale-110 transition-transform duration-300">
-                <span className="text-white font-bold text-lg">N</span>
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-600 to-charcoal-900 flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.4)] group-hover:scale-110 transition-transform duration-300">
+                <span className="text-white font-bold text-xl">N</span>
               </div>
-              <span className="font-display font-bold text-xl text-charcoal-900 tracking-tight group-hover:text-violet-600 transition-colors">
+              <span className="font-display font-bold text-xl tracking-tight group-hover:text-violet-600 transition-colors">
                 NovaCart
               </span>
             </Link>
@@ -99,7 +124,7 @@ export default function Navbar() {
                   key={link.name}
                   to={link.href}
                   className={`text-sm font-medium transition-colors ${
-                    location.pathname === link.href
+                    location.pathname === link.href || location.pathname.startsWith(link.href + '?')
                       ? 'text-violet-600'
                       : 'text-charcoal-600 hover:text-violet-600'
                   }`}
@@ -115,8 +140,21 @@ export default function Navbar() {
                 <Search className="w-5 h-5" />
               </button>
               <Link
+                to="/wishlist"
+                className="relative group text-charcoal-600 hover:text-violet-600 transition-colors p-2 rounded-lg hover:bg-charcoal-100"
+                aria-label="Wishlist"
+              >
+                <Heart className="w-5 h-5" />
+                {wishlistCount > 0 && (
+                  <span className="absolute top-1 right-1 w-5 h-5 rounded-full bg-violet-600 text-white text-xs flex items-center justify-center group-hover:scale-110 transition-transform">
+                    {wishlistCount > 9 ? '9+' : wishlistCount}
+                  </span>
+                )}
+              </Link>
+              <Link
                 to="/cart"
                 className="relative group text-charcoal-600 hover:text-violet-600 transition-colors p-2 rounded-lg hover:bg-charcoal-100"
+                aria-label="Cart"
               >
                 <ShoppingCart className="w-5 h-5" />
                 {cartCount > 0 && (
@@ -125,26 +163,7 @@ export default function Navbar() {
                   </span>
                 )}
               </Link>
-              {user ? (
-                <button
-                  onClick={handleLogout}
-                  className="text-charcoal-600 hover:text-violet-600 transition-colors px-4 py-2 rounded-lg text-sm font-medium hover:bg-charcoal-100"
-                >
-                  Sign out
-                </button>
-              ) : (
-                <>
-                  <Link to="/login" className="text-sm font-medium text-charcoal-600 hover:text-violet-600 transition-colors">
-                    Sign in
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="bg-charcoal-900 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-violet-600 hover:shadow-[0_0_20px_rgba(168,85,247,0.35)] transition-all"
-                  >
-                    Join
-                  </Link>
-                </>
-              )}
+              {authLinks}
             </div>
 
             {/* Mobile Menu Toggle */}
@@ -195,6 +214,12 @@ export default function Navbar() {
                   </form>
                 </div>
                 <div className="px-4 py-3 border-t border-charcoal-200">
+                  <Link
+                    to="/wishlist"
+                    className="block px-4 py-3 text-base font-medium text-charcoal-700 hover:bg-charcoal-50 rounded-xl transition-colors flex items-center gap-2"
+                  >
+                    <Heart className="w-4 h-4" /> Wishlist
+                  </Link>
                   {user ? (
                     <button
                       onClick={handleLogout}
